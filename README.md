@@ -28,7 +28,8 @@ sin `--enable-gpl`, `--enable-nonfree` ni `--enable-version3`.
 | Ruta | Contenido |
 |---|---|
 | `external/media` | Submódulo de androidx/media fijado en el tag de Media3 que usa la app |
-| `external/ffmpeg` | Submódulo de FFmpeg fijado en un tag oficial |
+| `external/ffmpeg` | Submódulo de FFmpeg del decodificador, fijado en un tag oficial (n6.0.1) |
+| `external/ffmpeg-cli` | Submódulo de FFmpeg de la herramienta RTSP, fijado en un tag oficial (n6.1.7 desde `app-1.5.0-5`) |
 | `versions.env` | Todas las entradas fijadas: commits, NDK, CMake, API mínima, ABIs y decoders |
 | `build-decoder.sh` | Compilación reproducible del AAR `lib-decoder-ffmpeg` |
 | `build-cli.sh` | Compilación reproducible del AAR `lib-ffmpeg-rtsp` (el ejecutable de cada ABI); se ejecuta tras `build-decoder.sh` |
@@ -50,10 +51,13 @@ protocolo distinto de esos (más `http`, que arrastra `rtsp`; nada de TLS).
 
 **El protocolo `file` está solo para escribir la grabación.** La app limita la entrada con
 `-protocol_whitelist tcp,udp,rtp` (opción de entrada): así la entrada no puede abrir `file:` ni
-rutas, `pipe:` ni `http` (tampoco RTSP sobre HTTP), las redirecciones RTSP solo se siguen por
-RTSP/TCP, y `concat:`, `subfile:`, `fd:` y TLS no están compilados. `patches/cli` tiene tres
-parches pequeños sobre FFmpeg n6.0.1, solo para esta herramienta: el tamaño de imagen desde el
-parser, las tramas AMR de RTP de una en una y la duración de un MP4 fragmentado al cerrarlo.
+rutas, `pipe:` ni `http` (tampoco RTSP sobre HTTP), una redirección RTSP solo puede llevar a otra
+URL RTSP (como mucho 8 seguidas), y `concat:`, `subfile:`, `fd:` y TLS no están compilados.
+`-format_whitelist rtsp` deja sin usar los demuxers que arrastra `rtsp` (ASF y RealMedia).
+`patches/cli` tiene cinco parches pequeños sobre FFmpeg n6.1.7, solo para esta herramienta. Tres
+son propios: el tamaño de imagen desde el parser, las tramas AMR de RTP de una en una y la
+duración de un MP4 fragmentado al cerrarlo. Dos son arreglos de `master` de FFmpeg que la rama
+6.1 aún no tiene: paquetes de estado RDT sin longitud y rangos SDP que no son NPT.
 
 ### Releases y tags
 
@@ -62,7 +66,8 @@ Cada versión de EasIPTV Player que incluye este decodificador tiene un tag
 
 - el AAR `lib-decoder-ffmpeg-<Media3>-app-<versión>-<n>.aar`;
 - desde `app-1.5.0-2`, el AAR `lib-ffmpeg-rtsp-<FFmpeg>-app-<versión>-<n>.aar` con `jni/<abi>/libffmpeg_rtsp.so`;
-- `ffmpeg-<tag>-source.tar.gz`: el código fuente **exacto** de FFmpeg compilado;
+- `ffmpeg-<tag>-source.tar.gz`: el código fuente **exacto** de FFmpeg compilado (desde
+  `app-1.5.0-5`, uno por componente: n6.0.1 el decodificador, n6.1.7 la herramienta RTSP);
 - `media3-decoder_ffmpeg-<Media3>-source.tar.gz`: el código del envoltorio JNI;
 - `changes.diff`: los cambios sobre FFmpeg y Media3 (desde `app-1.5.0-3`, los parches de
   `patches/cli`, que solo usa la herramienta RTSP; el decodificador compila FFmpeg sin cambios);
@@ -79,7 +84,7 @@ source versions.env
 sdkmanager --install "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION"
 ANDROID_HOME=~/Android/Sdk JAVA_HOME=/ruta/a/jdk-21 ./build-decoder.sh
 ANDROID_HOME=~/Android/Sdk ./build-cli.sh
-bash scripts/verify-checksums.sh releases/app-1.5.0-4/SHA256SUMS
+bash scripts/verify-checksums.sh releases/app-1.5.0-5/SHA256SUMS
 ```
 
 El resultado queda en `dist/`. La compilación es reproducible: con las mismas
@@ -93,7 +98,7 @@ hashes publicados.
 modificado, sustituye `external/ffmpeg` (o el árbol de `ffmpeg-<tag>-source.tar.gz`)
 y ejecuta `./build-decoder.sh`; el AAR resultante sustituye al de la app.
 `libffmpeg_rtsp.so` es entero código de FFmpeg con los parches de `patches/cli`:
-`./build-cli.sh` lo recompila igual.
+se sustituye `external/ffmpeg-cli` y `./build-cli.sh` lo recompila igual.
 
 ### Licencias
 
@@ -125,7 +130,8 @@ no `--enable-gpl`, `--enable-nonfree` or `--enable-version3`.
 | Path | Content |
 |---|---|
 | `external/media` | androidx/media submodule pinned to the Media3 tag used by the app |
-| `external/ffmpeg` | FFmpeg submodule pinned to an official release tag |
+| `external/ffmpeg` | FFmpeg submodule of the decoder, pinned to an official release tag (n6.0.1) |
+| `external/ffmpeg-cli` | FFmpeg submodule of the RTSP tool, pinned to an official release tag (n6.1.7 since `app-1.5.0-5`) |
 | `versions.env` | Every pinned input: commits, NDK, CMake, minimum API, ABIs and decoders |
 | `build-decoder.sh` | Reproducible build of the `lib-decoder-ffmpeg` AAR |
 | `build-cli.sh` | Reproducible build of the `lib-ffmpeg-rtsp` AAR (the executable of each ABI); runs after `build-decoder.sh` |
@@ -147,10 +153,13 @@ protocol other than those (plus `http`, which `rtsp` selects; no TLS).
 
 **The `file` protocol is there to write the recording only.** The app restricts the input with
 `-protocol_whitelist tcp,udp,rtp` (an input option): the input then cannot open `file:` or
-paths, `pipe:` or `http` (nor RTSP over HTTP), RTSP redirects are only followed over RTSP/TCP,
-and `concat:`, `subfile:`, `fd:` and TLS are not built. `patches/cli` holds three small patches
-to FFmpeg n6.0.1, for this tool only: the picture size from the parser, the AMR frames of RTP
-one by one, and the duration of a fragmented MP4 when it is closed.
+paths, `pipe:` or `http` (nor RTSP over HTTP), an RTSP redirect can only lead to another RTSP URL
+(8 in a row at most), and `concat:`, `subfile:`, `fd:` and TLS are not built.
+`-format_whitelist rtsp` keeps the demuxers that `rtsp` selects (ASF, RealMedia) unused.
+`patches/cli` holds five small patches to FFmpeg n6.1.7, for this tool only. Three are our own: the picture size from
+the parser, the AMR frames of RTP one by one, and the duration of a fragmented MP4 when it is
+closed. Two are fixes from FFmpeg's `master` that the 6.1 line does not have yet: RDT status
+packets without a length and SDP ranges that are not NPT.
 
 ### Releases and tags
 
@@ -159,7 +168,8 @@ Every EasIPTV Player version that ships this decoder has a tag
 
 - the AAR `lib-decoder-ffmpeg-<Media3>-app-<version>-<n>.aar`;
 - since `app-1.5.0-2`, the AAR `lib-ffmpeg-rtsp-<FFmpeg>-app-<version>-<n>.aar` with `jni/<abi>/libffmpeg_rtsp.so`;
-- `ffmpeg-<tag>-source.tar.gz`: the **exact** FFmpeg source code that was built;
+- `ffmpeg-<tag>-source.tar.gz`: the **exact** FFmpeg source code that was built (since
+  `app-1.5.0-5`, one per component: n6.0.1 for the decoder, n6.1.7 for the RTSP tool);
 - `media3-decoder_ffmpeg-<Media3>-source.tar.gz`: the JNI wrapper sources;
 - `changes.diff`: changes to FFmpeg and Media3 (since `app-1.5.0-3`, the patches of
   `patches/cli`, used by the RTSP tool only; the decoder builds FFmpeg unmodified);
@@ -176,7 +186,7 @@ source versions.env
 sdkmanager --install "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION"
 ANDROID_HOME=~/Android/Sdk JAVA_HOME=/path/to/jdk-21 ./build-decoder.sh
 ANDROID_HOME=~/Android/Sdk ./build-cli.sh
-bash scripts/verify-checksums.sh releases/app-1.5.0-4/SHA256SUMS
+bash scripts/verify-checksums.sh releases/app-1.5.0-5/SHA256SUMS
 ```
 
 Output goes to `dist/`. The build is reproducible: the same inputs (and a JDK 21)
@@ -189,7 +199,7 @@ it on GitHub Actions and compares it with the published checksums.
 `external/ffmpeg` (or the tree from `ffmpeg-<tag>-source.tar.gz`) and run
 `./build-decoder.sh`; the resulting AAR replaces the one in the app.
 `libffmpeg_rtsp.so` is FFmpeg code only, plus the patches of `patches/cli`:
-`./build-cli.sh` rebuilds it the same way.
+replace `external/ffmpeg-cli` and `./build-cli.sh` rebuilds it the same way.
 
 ### Licenses
 

@@ -1,0 +1,20 @@
+libavformat/rdt: reject status packets with a zero length
+
+Backport of FFmpeg commit 3f04372a0b (master, 2026-11-30, by Martin Mirchev),
+which FFmpeg n6.1.7 does not have: a status packet that declares no length is
+invalid data.
+
+Applied by easiptv-ffmpeg on 2026-12-23, for the command line tool
+(build-cli.sh) only.
+
+--- a/libavformat/rdt.c
++++ b/libavformat/rdt.c
+@@ -204,7 +204,7 @@
+             return -1; /* not followed by a data packet */
+ 
+         pkt_len = AV_RB16(buf+3);
+-        if (pkt_len > len)
++        if (!pkt_len || pkt_len > len)
+             return AVERROR_INVALIDDATA;
+         buf += pkt_len;
+         len -= pkt_len;

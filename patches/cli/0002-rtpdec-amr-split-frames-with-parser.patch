@@ -6,8 +6,8 @@ refuses it ("input is not a single packet, implement a AVParser for it").
 FFmpeg already has the amr parser: ask the RTSP demuxer to run it, so that
 every packet is one frame with its own timestamp and duration.
 
-Modified by easiptv-ffmpeg on 2026-11-17, for the command line tool
-(build-cli.sh) only: the audio decoder (build-decoder.sh) builds the
+Modified by easiptv-ffmpeg on 2026-11-17 (ported to FFmpeg n6.1.7 on
+2026-12-23), for the command line tool (build-cli.sh) only: the audio decoder (build-decoder.sh) builds the
 unmodified FFmpeg n6.0.1.
 
 --- a/libavformat/rtpdec_amr.c
