@@ -222,7 +222,7 @@ write_build_notes() {
             printf '### %s\n\n```\n%s\n```\n\n' "$abi" "$(cat "$WORK_DIR/configure-line-$abi.txt")"
         done
         printf '## JNI wrapper\n\nMedia3 `libraries/decoder_ffmpeg` built unmodified with `:lib-decoder-ffmpeg:assembleRelease` and `gradle/easiptv-decoder.init.gradle` (NDK, CMake, minSdk, ABIs and `-ffile-prefix-map`).\n\n'
-        printf '## Native libraries\n\n```\n%s\n```\n\n```\n%s\n```\n\n' "$(cat "$WORK_DIR/elf-alignment.txt")" "$(cat "$WORK_DIR/relro.txt")"
+        printf '## Native libraries\n\n```\n%s\n```\n\n```\n%s\n```\n\n' "$(cat "$WORK_DIR/elf-alignment.txt")" "$(grep -v '^readelf: ' "$WORK_DIR/relro.txt")"
         printf '## Relinking (LGPL-2.1 section 6)\n\n`libffmpegJNI.so` links FFmpeg statically. To relink it with a modified FFmpeg, replace `external/ffmpeg` (or the tree from `ffmpeg-%s-source.tar.gz`) and run `./build-decoder.sh`; the complete sources of the JNI wrapper are in `media3-decoder_ffmpeg-%s-source.tar.gz`.\n' "$FFMPEG_TAG" "$MEDIA3_TAG"
     } > "$DIST_DIR/BUILD.md"
 }

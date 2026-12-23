@@ -1,18 +1,18 @@
 libavformat: take the picture size of a video stream from its parser
 
-FFmpeg n6.0.1 only learns the width and height of H.264 and HEVC from the
+FFmpeg n6.1.7 only learns the width and height of H.264 and HEVC from the
 decoder. The command line tool has no decoders, so a stream copy of RTSP into
 MP4 or Matroska failed with "dimensions not set" (MPEG-TS does not store them). The
 parsers already compute the size from the SPS: copy it into the stream
 parameters when nothing else set them.
 
-Modified by easiptv-ffmpeg on 2026-11-17, for the command line tool
-(build-cli.sh) only: the audio decoder (build-decoder.sh) builds the
+Modified by easiptv-ffmpeg on 2026-11-17 (ported to FFmpeg n6.1.7 on
+2026-12-23), for the command line tool (build-cli.sh) only: the audio decoder (build-decoder.sh) builds the
 unmodified FFmpeg n6.0.1.
 
 --- a/libavformat/demux.c
 +++ b/libavformat/demux.c
-@@ -1141,6 +1141,14 @@
+@@ -1167,6 +1167,14 @@
                                 &out_pkt->data, &out_pkt->size, data, size,
                                 pkt->pts, pkt->dts, pkt->pos);
  

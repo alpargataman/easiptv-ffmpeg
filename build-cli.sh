@@ -16,7 +16,7 @@
 set -euo pipefail
 
 readonly ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-readonly FFMPEG_SUBMODULE_DIR="$ROOT/external/ffmpeg"
+readonly FFMPEG_SUBMODULE_DIR="$ROOT/external/ffmpeg-cli"
 readonly WORK_DIR="$ROOT/build/cli"
 readonly DIST_DIR="$ROOT/dist"
 readonly FFMPEG_BUILD_DIR="$WORK_DIR/ffmpeg"
@@ -37,8 +37,8 @@ IFS=, read -r -a PROTOCOL_LIST <<< "$CLI_PROTOCOLS"
 # The rtsp demuxer selects http (RTSP over HTTP); the app's input whitelist leaves it out
 readonly PROTOCOLS_SELECTED_BY_DEMUXERS="http"
 readonly RELEASE_TAG="app-${APP_VERSION}-${BUILD_NUMBER}"
-readonly AAR_NAME="lib-ffmpeg-rtsp-${FFMPEG_TAG}-${RELEASE_TAG}.aar"
-readonly SOURCE_ARCHIVE="ffmpeg-$FFMPEG_TAG-source.tar.gz"
+readonly AAR_NAME="lib-ffmpeg-rtsp-${CLI_FFMPEG_TAG}-${RELEASE_TAG}.aar"
+readonly SOURCE_ARCHIVE="ffmpeg-$CLI_FFMPEG_TAG-source.tar.gz"
 
 readonly SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 [[ -n "$SDK_DIR" ]] || fail "set ANDROID_HOME to the Android SDK"
@@ -132,7 +132,7 @@ apply_patches() {
     for patch_file in "$PATCH_DIR"/*.patch; do
         [[ -f "$patch_file" ]] || continue
         patch -p1 --batch --forward --no-backup-if-mismatch --quiet -d "$FFMPEG_BUILD_DIR" < "$patch_file" \
-            || fail "$patch_file does not apply to FFmpeg $FFMPEG_TAG"
+            || fail "$patch_file does not apply to FFmpeg $CLI_FFMPEG_TAG"
     done
 }
 
@@ -165,7 +165,7 @@ build_executable_for() {
     local abi="$1"
     local -a options
     mapfile -t options < <(configure_options_for "$abi")
-    echo "== FFmpeg $FFMPEG_TAG CLI for $abi"
+    echo "== FFmpeg $CLI_FFMPEG_TAG CLI for $abi"
     (
         cd "$FFMPEG_BUILD_DIR"
         export PATH="$TOOLCHAIN_BIN:$PATH"
@@ -253,15 +253,16 @@ write_build_notes() {
     {
         printf '# FFmpeg command line tool for RTSP — %s\n\n' "$RELEASE_TAG"
         printf '`%s` holds `jni/<abi>/%s`: the `ffmpeg` program of FFmpeg %s (`%s`), LGPL version 2.1 or later\n' \
-            "$AAR_NAME" "$EXECUTABLE_NAME" "$FFMPEG_TAG" "$FFMPEG_COMMIT"
+            "$AAR_NAME" "$EXECUTABLE_NAME" "$CLI_FFMPEG_TAG" "$CLI_FFMPEG_COMMIT"
         printf '(`CONFIG_GPL 0`, `CONFIG_NONFREE 0`, `CONFIG_VERSION3 0`), without encoders or decoders. EasIPTV Player runs it as\n'
-        printf '`ffmpeg -protocol_whitelist tcp,udp,rtp -i rtsp://… -c copy -f mpegts pipe:1` and reads the MPEG-TS from its\n'
+        printf '`ffmpeg -protocol_whitelist tcp,udp,rtp -format_whitelist rtsp -i rtsp://… -c copy -f mpegts pipe:1` and reads the MPEG-TS from its\n'
         printf 'standard output. To record audio that MPEG-TS does not carry it writes a fragmented MP4 file instead, with\n'
         printf 'the variant of the mov muxer that takes the codec: `-f mov` for G.711, `-f 3gp` for AMR-NB/WB, `-f mp4` for\n'
         printf 'Opus (and AAC), and `-movflags +frag_keyframe+empty_moov+default_base_moof -frag_duration <µs> -flush_packets 1`.\n\n'
         printf '**The `file` protocol is there to write that recording only.** `-protocol_whitelist tcp,udp,rtp` is an input\n'
-        printf 'option: with it the input cannot open `file:`/plain paths, `pipe:` or `http` (also RTSP over HTTP), RTSP\n'
-        printf 'redirects reconnect over RTSP/TCP only, and `concat:`, `subfile:`, `fd:` and TLS are not built.\n\n'
+        printf 'option: with it the input cannot open `file:`/plain paths, `pipe:` or `http` (also RTSP over HTTP), an RTSP\n'
+        printf 'redirect only leads to another RTSP URL (8 in a row at most), and `concat:`, `subfile:`, `fd:` and TLS are not built.\n'
+        printf '`-format_whitelist rtsp` keeps the demuxers that `rtsp` selects (asf, rm) closed: the app neither plays\nnor records what they carry.\n\n'
         printf '| Input | Value |\n|---|---|\n'
         printf '| Android NDK | %s |\n' "$NDK_VERSION"
         printf '| Minimum API | %s |\n' "$ANDROID_API"
@@ -277,24 +278,24 @@ write_build_notes() {
             [[ -f "$patch_file" ]] || continue
             printf -- '- `%s`: %s\n' "$(basename "$patch_file")" "$(sed -n '1p' "$patch_file")"
         done
-        printf '\n## FFmpeg configure lines\n\nRun inside the FFmpeg source tree (`%s` with the patches above, plus a `VERSION` file that holds `%s`) with the NDK `toolchains/llvm/prebuilt/linux-x86_64/bin` first in `PATH`, then `make ffmpeg`; the stripped `ffmpeg` is `%s`.\n\n' "$SOURCE_ARCHIVE" "$FFMPEG_TAG" "$EXECUTABLE_NAME"
+        printf '\n## FFmpeg configure lines\n\nRun inside the FFmpeg source tree (`%s` with the patches above, plus a `VERSION` file that holds `%s`) with the NDK `toolchains/llvm/prebuilt/linux-x86_64/bin` first in `PATH`, then `make ffmpeg`; the stripped `ffmpeg` is `%s`.\n\n' "$SOURCE_ARCHIVE" "$CLI_FFMPEG_TAG" "$EXECUTABLE_NAME"
         for abi in "${ABI_LIST[@]}"; do
             printf '### %s\n\n```\n%s\n```\n\n' "$abi" "$(cat "$WORK_DIR/configure-line-$abi.txt")"
         done
-        printf '## Executables\n\n```\n%s\n```\n\n```\n%s\n```\n\n' "$(cat "$WORK_DIR/elf.txt")" "$(cat "$WORK_DIR/relro.txt")"
+        printf '## Executables\n\n```\n%s\n```\n\n```\n%s\n```\n\n' "$(cat "$WORK_DIR/elf.txt")" "$(grep -v '^readelf: ' "$WORK_DIR/relro.txt")"
         printf '```\n'
         for abi in "${ABI_LIST[@]}"; do
             (cd "$WORK_DIR/jni" && sha256sum "$abi/$EXECUTABLE_NAME")
         done
         printf '```\n\n'
-        printf '## Rebuilding (LGPL-2.1)\n\nThe whole executable is FFmpeg code (license text: `%s`). To use a modified FFmpeg, replace `external/ffmpeg` (or the tree from `%s`) or add patches to `patches/cli`, and run `./build-cli.sh`; the resulting AAR replaces the one in the app.\n' "$LICENSE_FILE" "$SOURCE_ARCHIVE"
+        printf '## Rebuilding (LGPL-2.1)\n\nThe whole executable is FFmpeg code (license text: `%s`). To use a modified FFmpeg, replace `external/ffmpeg-cli` (or the tree from `%s`) or add patches to `patches/cli`, and run `./build-cli.sh`; the resulting AAR replaces the one in the app.\n' "$LICENSE_FILE" "$SOURCE_ARCHIVE"
     } >> "$DIST_DIR/BUILD.md"
 }
 
 # Appends the patches of patches/cli to changes.diff (written by build-decoder.sh),
 # replacing this script's section on a rebuild.
 write_changes() {
-    local changes="$DIST_DIR/changes.diff" marker="# Changes to FFmpeg $FFMPEG_TAG in the command line tool"
+    local changes="$DIST_DIR/changes.diff" marker="# Changes to FFmpeg $CLI_FFMPEG_TAG in the command line tool"
     [[ -f "$changes" ]] && sed -i "/^$marker/,\$d" "$changes"
     {
         printf '%s (build-cli.sh, patches/cli)\n' "$marker"
@@ -314,17 +315,17 @@ write_checksums() {
 }
 
 main() {
-    require_pinned_submodule "$FFMPEG_SUBMODULE_DIR" "$FFMPEG_COMMIT"
+    require_pinned_submodule "$FFMPEG_SUBMODULE_DIR" "$CLI_FFMPEG_COMMIT"
     rm -rf "$WORK_DIR" "$DIST_DIR/$AAR_NAME"
     mkdir -p "$WORK_DIR" "$DIST_DIR"
-    # git archive is deterministic for a commit; gzip -n drops the timestamp (the decoder writes the same file)
-    git -C "$FFMPEG_SUBMODULE_DIR" archive --format=tar --prefix="ffmpeg-$FFMPEG_TAG/" HEAD \
+    # git archive is deterministic for a commit; gzip -n drops the timestamp
+    git -C "$FFMPEG_SUBMODULE_DIR" archive --format=tar --prefix="ffmpeg-$CLI_FFMPEG_TAG/" HEAD \
         | gzip -n -9 > "$DIST_DIR/$SOURCE_ARCHIVE"
     mkdir -p "$FFMPEG_BUILD_DIR"
     tar -xzf "$DIST_DIR/$SOURCE_ARCHIVE" -C "$FFMPEG_BUILD_DIR" --strip-components=1
     # ffbuild/version.sh would ask git, which finds this repository (its tags, its commit) around
     # the tree: the version that ffmpeg prints comes from VERSION instead, as in FFmpeg's tarballs
-    printf '%s\n' "$FFMPEG_TAG" > "$FFMPEG_BUILD_DIR/VERSION"
+    printf '%s\n' "$CLI_FFMPEG_TAG" > "$FFMPEG_BUILD_DIR/VERSION"
     apply_patches
     cp "$FFMPEG_BUILD_DIR/$LICENSE_FILE" "$DIST_DIR/$LICENSE_FILE"
     local abi

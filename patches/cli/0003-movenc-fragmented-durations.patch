@@ -1,7 +1,7 @@
 libavformat/movenc: write the durations of a fragmented empty_moov file
 
 With empty_moov the moov goes out before any sample, so its mvhd and tkhd
-durations are zero and FFmpeg n6.0.1 writes no mehd: Media3 (which reads the
+durations are zero and FFmpeg n6.1.7 writes no mehd: Media3 (which reads the
 duration from mehd or tkhd) then sees an unknown duration even after a
 normal stop, although the mfra makes the file seekable. When the trailer
 has written the last fragment, write the real durations into those 32-bit
@@ -10,8 +10,8 @@ the file, and a recording killed before the trailer keeps the zeros
 (unknown duration) and stays readable. Outputs that cannot seek are left
 as they were.
 
-Modified by easiptv-ffmpeg on 2026-11-17, for the command line tool
-(build-cli.sh) only: the audio decoder (build-decoder.sh) builds the
+Modified by easiptv-ffmpeg on 2026-11-17 (ported to FFmpeg n6.1.7 on
+2026-12-23), for the command line tool (build-cli.sh) only: the audio decoder (build-decoder.sh) builds the
 unmodified FFmpeg n6.0.1.
 
 --- a/libavformat/movenc.h
@@ -34,7 +34,7 @@ unmodified FFmpeg n6.0.1.
  
 --- a/libavformat/movenc.c
 +++ b/libavformat/movenc.c
-@@ -3327,6 +3327,8 @@
+@@ -3446,6 +3446,8 @@
      }
      avio_wb32(pb, track->track_id); /* track-id */
      avio_wb32(pb, 0); /* reserved */
@@ -43,7 +43,7 @@ unmodified FFmpeg n6.0.1.
      if (!track->entry && mov->mode == MODE_ISM)
          (version == 1) ? avio_wb64(pb, UINT64_C(0xffffffffffffffff)) : avio_wb32(pb, 0xffffffff);
      else if (!track->entry)
-@@ -3814,6 +3816,8 @@
+@@ -3933,6 +3935,8 @@
          timescale = mov->tracks[0].timescale;
  
      avio_wb32(pb, timescale);
@@ -52,7 +52,7 @@ unmodified FFmpeg n6.0.1.
      (version == 1) ? avio_wb64(pb, max_track_len) : avio_wb32(pb, max_track_len); /* duration of longest track */
  
      avio_wb32(pb, 0x00010000); /* reserved (preferred rate) 1.0 = normal */
-@@ -7500,6 +7504,37 @@
+@@ -7637,6 +7641,37 @@
      return ff_format_shift_data(s, mov->reserved_header_pos, moov_size);
  }
  
@@ -90,7 +90,7 @@ unmodified FFmpeg n6.0.1.
  static int mov_write_trailer(AVFormatContext *s)
  {
      MOVMuxContext *mov = s->priv_data;
-@@ -7601,6 +7636,8 @@
+@@ -7738,6 +7773,8 @@
          mov_auto_flush_fragment(s, 1);
          for (i = 0; i < mov->nb_streams; i++)
             mov->tracks[i].data_offset = 0;

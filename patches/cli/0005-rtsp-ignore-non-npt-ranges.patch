@@ -1,0 +1,56 @@
+libavformat/rtsp: ignore non-NPT SDP ranges
+
+Backport of FFmpeg commit 72ef70dc93 (master, 2026-11-30, by Martin Mirchev),
+which FFmpeg n6.1.7 does not have: a range in another time format leaves the
+start time and the duration unset instead of taking uninitialized values.
+
+Applied by easiptv-ffmpeg on 2026-12-23, for the command line tool
+(build-cli.sh) only.
+
+--- a/libavformat/rtsp.c
++++ b/libavformat/rtsp.c
+@@ -171,27 +171,29 @@
+ /** Parse a string p in the form of Range:npt=xx-xx, and determine the start
+  *  and end time.
+  *  Used for seeking in the rtp stream.
++ *  Return 0 if the range uses NPT, even if a timestamp fails to parse,
++ *  or AVERROR(ENOTSUP) for any other time format.
+  */
+-static void rtsp_parse_range_npt(const char *p, int64_t *start, int64_t *end)
++static int rtsp_parse_range_npt(const char *p, int64_t *start, int64_t *end)
+ {
+     char buf[256];
+ 
+     p += strspn(p, SPACE_CHARS);
+     if (!av_stristart(p, "npt=", &p))
+-        return;
++        return AVERROR(ENOTSUP);
+ 
+     *start = AV_NOPTS_VALUE;
+     *end = AV_NOPTS_VALUE;
+ 
+     get_word_sep(buf, sizeof(buf), "-", &p);
+-    if (av_parse_time(start, buf, 1) < 0)
+-        return;
+-    if (*p == '-') {
++    if (av_parse_time(start, buf, 1) >= 0 && *p == '-') {
+         p++;
+         get_word_sep(buf, sizeof(buf), "-", &p);
+         if (av_parse_time(end, buf, 1) < 0)
+             av_log(NULL, AV_LOG_DEBUG, "Failed to parse interval end specification '%s'\n", buf);
+     }
++
++    return 0;
+ }
+ 
+ static int get_sockaddr(AVFormatContext *s,
+@@ -625,7 +627,8 @@
+             int64_t start, end;
+ 
+             // this is so that seeking on a streamed file can work.
+-            rtsp_parse_range_npt(p, &start, &end);
++            if (rtsp_parse_range_npt(p, &start, &end) < 0)
++                return;
+             s->start_time = start;
+             /* AV_NOPTS_VALUE means live broadcast (and can't seek) */
+             s->duration   = (end == AV_NOPTS_VALUE) ?
